@@ -1,0 +1,5 @@
+cond,WPM,CPM_with_error,CPM_error_free,error_rate,entry_accuracy,correction_efficiency,conscientiousness,TER,UER,KSPC,bs_per_char,iki_median
+covert/fixed/normal,1.9,11.02,10.84,3.33,96.67,89.38,94.42,25.86,1.79,3.36,1.18,3.79
+covert/random/normal,1.8,10.24,7.22,9.04,90.96,91.49,88.94,47.4,8.27,3.27,1.14,2.13
+overt/fixed/normal,2.13,12.33,11.25,8.47,91.53,89.12,71.8,25.3,8.03,1.91,0.45,3.77
+overt/random/alpha,1.5,8.57,7.67,7.06,92.94,97.68,88.55,39.34,5.18,2.27,0.63,3.13

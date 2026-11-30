@@ -1,0 +1,17 @@
+files: 10   participants: 10
+trials in files: 150   usable: 149   dropped (no response/duration): 1
+  dropped -> experiment_overt_random_alpha_ssdbb_20261117_233931.csv trial 8
+exact_match agrees with logged is_correct: 100.0%
+backspace_count equals <BS> tokens in log: 100.0%
+keystroke log replays to final text: 72.5% of trials
+  per participant:
+    ADI              93.3%
+    ANURAG          100.0%
+    BASU             60.0%
+    BRITTICK         53.3%
+    GODU             53.3%
+    SAHIL            93.3%
+    SAYANTIKA DAS   100.0%
+    SOHAM            80.0%
+    SSDBB            14.3%
+    TUSHI            73.3%

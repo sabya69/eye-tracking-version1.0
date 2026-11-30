@@ -1,0 +1,16 @@
+stimulus,len,WPM,sec_per_char,error_rate,exact_match_pct
+Pain,4,1.63,7.38,0.0,100.0
+food,4,1.83,8.59,0.0,100.0
+help,4,1.58,7.79,0.0,100.0
+sleep,5,1.45,8.85,1.67,90.0
+Water,5,2.03,6.83,0.0,100.0
+Doctor,6,1.99,7.28,1.67,90.0
+family,6,1.68,9.17,0.0,100.0
+Friends,7,2.58,4.57,11.25,70.0
+Medicine,8,1.81,7.87,1.11,90.0
+Uncomfortable,13,1.92,7.9,2.59,80.0
+I agree with you,16,2.27,6.78,1.8,70.0
+I would like to go home,23,2.04,7.51,11.67,50.0
+the computer is running slowly,30,2.0,21.09,23.37,40.0
+a little encouragement is needed,32,2.29,12.71,27.62,30.0
+The quick brown fox jumps over the lazy dog.,44,2.48,6.38,21.3,11.11
