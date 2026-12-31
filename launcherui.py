@@ -11,6 +11,26 @@ BG, BTN, HOVER, FG = "#1f2328", "#343a42", "#0f6cbd", "#ffffff"
 FONT = ("Segoe UI", 13, "bold")
 
 
+BAR_W, BAR_H = 900, 100
+
+
+def minimize_vscode():
+    """Minimise every open VS Code window (Windows only)."""
+    if sys.platform != "win32":
+        return
+    u = ctypes.windll.user32
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def check(hwnd, _):
+        title = ctypes.create_unicode_buffer(512)
+        u.GetWindowTextW(ctypes.c_void_p(hwnd), title, 512)
+        if u.IsWindowVisible(ctypes.c_void_p(hwnd)) and title.value.endswith("Visual Studio Code"):
+            u.ShowWindow(ctypes.c_void_p(hwnd), 6)
+        return True
+
+    u.EnumWindows(check, 0)
+
+
 def no_focus(win):
     """Keep the typing/scrolling target focused when our buttons are clicked (Windows)."""
     if sys.platform != "win32":
@@ -50,13 +70,14 @@ class Sidebar(tk.Tk):
         self.overrideredirect(True)
         self.attributes("-topmost", True)
         self.configure(bg=BG)
-        self.geometry(f"130x{self.sh - 80}+{self.sw - 130}+0")
-        for text, cmd in [("◎\nPrecise", self.precise),
-                          ("⌨\nKeyboard", self.keyboard),
-                          ("▣\nTab", self.task_view),
-                          ("↕\nScroll", lambda: self.pick(self.scroll)),
-                          ("✕\nExit", self.destroy)]:
-            button(self, text, cmd).pack(fill="both", expand=True, padx=8, pady=8)
+        self.geometry(f"{BAR_W}x{BAR_H}+{(self.sw - BAR_W) // 2}+0")
+        self.attributes("-alpha", 0.75)        # see-through, with labels still readable
+        for text, cmd in [("◎  Precise", self.precise),
+                          ("⌨  Keyboard", self.keyboard),
+                          ("▣  Tab", self.task_view),
+                          ("↕  Scroll", self.scroll),
+                          ("✕  Exit", self.destroy)]:
+            button(self, text, cmd, width=1).pack(side="left", fill="both", expand=True, padx=6, pady=8)
         no_focus(self)
         self.stay_on_top()
 
@@ -83,18 +104,6 @@ class Sidebar(tk.Tk):
         if self.popup:
             self.popup.destroy()
             self.popup = None
-
-    def pick(self, then):
-        """Dim the screen; the next click chooses the target point."""
-        o = self.window(self.sw, self.sh, 0, 0, alpha=0.25)
-
-        def chosen(e):
-            x, y = e.x_root, e.y_root
-            self.close()
-            then(x, y)
-
-        o.bind("<Button-1>", chosen)
-        button(o, "Cancel", self.close).place(relx=0.5, y=20, width=200, height=80, anchor="n")
 
     # ── 1. precise click ─────────────────────────────────────
     def precise(self, size=480, step=10, lock_after=0.8):
@@ -129,7 +138,8 @@ class Sidebar(tk.Tk):
             outside = not (0 <= x - win.winfo_x() < size and 0 <= y - win.winfo_y() < size)
             if locked and outside:
                 locked = selected = False
-            if not locked and x < self.sw - 130:    # never chase the cursor onto the sidebar
+            on_bar = y < BAR_H and abs(x - self.sw // 2) < BAR_W // 2
+            if not locked and not on_bar:       # never chase the cursor onto the bar
                 if abs(x - anchor[0]) > 35 or abs(y - anchor[1]) > 35:
                     anchor[:], since = (x, y), time.time()
                 locked = time.time() - since >= lock_after
@@ -184,23 +194,64 @@ class Sidebar(tk.Tk):
         draw()
         follow()
 
-    # ── 2. keyboard ──────────────────────────────────────────
-    def keyboard(self):
-        w, h = min(1000, self.sw - 140), 380
-        win = self.window(w, h, (self.sw - 130 - w) // 2, self.sh - h - 50)
-        rows = [list("1234567890"), list("qwertyuiop"), list("asdfghjkl"),
-                list("zxcvbnm") + [",", "."], ["Close", "Space", "⌫", "Enter"]]
-        keys = {"Space": "space", "⌫": "backspace", "Enter": "enter"}
-        for row in rows:
-            f = tk.Frame(win, bg=BG)
-            f.pack(fill="both", expand=True)
-            for k in row:
-                if k == "Close":
-                    cmd = self.close
-                else:
-                    cmd = lambda k=k: pyautogui.press(keys.get(k, k))
-                button(f, k.upper() if len(k) == 1 else k, cmd, width=1).pack(
-                    side="left", fill="both", expand=True, padx=3, pady=3)
+    # ── 2. keyboard (your NeoKeyboard from neo_ui.py) ────────
+    def keyboard(self, at_top=False):
+        from neo_ui import NeoKeyboard
+        w, h = min(1500, self.sw), min(560, self.sh * 55 // 100)
+        win = self.window(w, h, (self.sw - w) // 2, BAR_H if at_top else self.sh - h - 50)
+        caps = False
+        keys = {"⌫": "backspace", "Space": "space", "|◄": "home", "◄": "left",
+                "►": "right", "►|": "end"}
+
+        def type_key(key):                      # goes to Word, Notepad or any focused app
+            if key == "Undo":
+                pyautogui.hotkey("ctrl", "z")
+            elif key == "Redo":
+                pyautogui.hotkey("ctrl", "y")
+            elif key == "Delete":               # "Clear all" (your keyboard asks twice)
+                pyautogui.hotkey("ctrl", "a")
+                pyautogui.press("delete")
+            elif key in keys:
+                pyautogui.press(keys[key])
+            else:
+                pyautogui.write(key.upper() if caps else key.lower())
+
+        def toggle_caps():
+            nonlocal caps
+            caps = not caps
+            caps_btn.config(text="CAPS" if caps else "caps")
+
+        white = "#FFFFFF"
+        win.config(bg=white)
+        holder = tk.Frame(win, bg=white)        # your keyboard takes its background from this
+        kb = NeoKeyboard(holder, on_key=type_key)
+        top, edit = tk.Frame(win, bg=white), tk.Frame(win, bg=white)
+
+        def add(row, text, cmd):
+            b = button(row, text, cmd, width=1)
+            light, dark = "#E8ECF6", "#1F2A4D"
+            b.config(bg=light, fg=dark, activebackground="#BFD4FF", activeforeground=dark)
+            b.bind("<Enter>", lambda e: b.config(bg="#BFD4FF"))
+            b.bind("<Leave>", lambda e: b.config(bg=light))
+            b.pack(side="left", fill="both", expand=True, padx=3, pady=3)
+            return b
+
+        for text, name in [("QWERTY", "normal"), ("ABC", "alpha"), ("Cluster", "cluster")]:
+            add(top, text, lambda n=name: kb.set_layout(n))
+        caps_btn = add(top, "caps", toggle_caps)
+        for ch in [",", "!", "@", "-"]:
+            add(top, ch, lambda c=ch: pyautogui.write(c))
+        add(top, "Move ↕", lambda: self.keyboard(not at_top))
+        add(top, "Close", self.close)
+        for text, combo in [("Enter", ["enter"]), ("Tab", ["tab"]), ("Esc", ["esc"]),
+                            ("Select all", ["ctrl", "a"]), ("Copy", ["ctrl", "c"]),
+                            ("Cut", ["ctrl", "x"]), ("Paste", ["ctrl", "v"]),
+                            ("Save", ["ctrl", "s"])]:
+            add(edit, text, lambda c=combo: pyautogui.hotkey(*c))
+        top.pack(fill="x", ipady=6)
+        edit.pack(fill="x", ipady=6)
+        holder.pack(fill="both", expand=True)
+        kb.pack(fill="both", expand=True)
 
     # ── 3. task view ─────────────────────────────────────────
     def task_view(self):
@@ -221,16 +272,35 @@ class Sidebar(tk.Tk):
             button(win, text, cmd, width=1).pack(side="left", fill="both", expand=True, padx=4, pady=4)
 
     # ── 4. scroll ────────────────────────────────────────────
-    def scroll(self, x, y):
-        win = self.window(120, 420, self.sw - 260, (self.sh - 420) // 2)
+    def scroll(self):
+        """Scrolls wherever the cursor last rested, so look at another window to switch."""
+        w, h = 130, 600
+        win = self.window(w, h, self.sw - w - 10, (self.sh - h) // 2, alpha=0.8)
+        target = [self.sw // 2, self.sh // 2]
+        anchor, since = [0, 0], time.time()
+
+        def watch():
+            nonlocal since
+            if self.popup is not win:
+                return
+            x, y = pyautogui.position()
+            on_panel = 0 <= x - win.winfo_x() < w and 0 <= y - win.winfo_y() < h
+            on_bar = y < BAR_H and abs(x - self.sw // 2) < BAR_W // 2
+            if abs(x - anchor[0]) > 35 or abs(y - anchor[1]) > 35:
+                anchor[:], since = (x, y), time.time()
+            elif not on_panel and not on_bar and time.time() - since >= 0.8:
+                target[:] = (x, y)
+            self.after(100, watch)
 
         def roll(amount):
-            pyautogui.moveTo(x, y)
+            pyautogui.moveTo(*target)
             pyautogui.scroll(amount)
 
-        for text, cmd in [("▲\nUp", lambda: roll(300)), ("▼\nDown", lambda: roll(-300)),
+        for text, cmd in [("▲▲\nFast up", lambda: roll(900)), ("▲\nUp", lambda: roll(300)),
+                          ("▼\nDown", lambda: roll(-300)), ("▼▼\nFast down", lambda: roll(-900)),
                           ("Close", self.close)]:
-            button(win, text, cmd).pack(fill="both", expand=True, padx=6, pady=6)
+            button(win, text, cmd, height=1).pack(fill="both", expand=True, padx=6, pady=5)
+        watch()
 
 
 def run_tracker():
@@ -258,6 +328,7 @@ def run_tracker():
 
 if __name__ == "__main__":
     if "--sidebar" in sys.argv:
+        minimize_vscode()               # this process starts only after calibration
         Sidebar().mainloop()
     else:
         run_tracker()
