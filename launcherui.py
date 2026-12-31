@@ -21,6 +21,19 @@ def no_focus(win):
     u.SetWindowLongW(hwnd, -20, u.GetWindowLongW(hwnd, -20) | 0x08000000 | 0x80)
 
 
+def mouse_click(x, y, button="left", times=1):
+    """Send all clicks in one burst, so the eye tracker cannot move the cursor in between."""
+    if sys.platform != "win32":
+        pyautogui.click(x, y, clicks=times, interval=0, button=button)
+        return
+    u = ctypes.windll.user32
+    down, up = (0x0002, 0x0004) if button == "left" else (0x0008, 0x0010)
+    u.SetCursorPos(x, y)
+    for _ in range(times):
+        u.mouse_event(down, 0, 0, 0, 0)
+        u.mouse_event(up, 0, 0, 0, 0)
+
+
 def button(parent, text, cmd, **kw):
     b = tk.Button(parent, text=text, command=cmd, bg=BTN, fg=FG, font=FONT, relief="flat",
                   activebackground=HOVER, activeforeground=FG, **kw)
@@ -91,6 +104,7 @@ class Sidebar(tk.Tk):
         c.pack(fill="both", expand=True)
         pos = list(pyautogui.position())        # the point that will be clicked
         anchor, since, locked, selected = list(pos), time.time(), False, False
+        busy = False                            # True while a selecting click is under way
 
         def draw():
             x, y = round(pos[0]), round(pos[1])
@@ -107,6 +121,9 @@ class Sidebar(tk.Tk):
         def follow():
             nonlocal since, locked, selected
             if self.popup is not win:           # pad was closed
+                return
+            if busy:                            # pad is stepped aside: do not move it back
+                self.after(15, follow)
                 return
             x, y = pyautogui.position()
             outside = not (0 <= x - win.winfo_x() < size and 0 <= y - win.winfo_y() < size)
@@ -125,15 +142,25 @@ class Sidebar(tk.Tk):
 
         def select(e):
             """A click on the white circle selects the item under the cross, once."""
-            nonlocal selected
+            nonlocal selected, busy
             cx, cy = e.x_root - round(pos[0]), e.y_root - round(pos[1])
             if not locked or selected or cx * cx + cy * cy > 70 * 70:
                 return
-            selected = True                     # a second slow click would rename a file
+            selected = busy = True              # a second slow click would rename a file
             win.geometry(f"+{self.sw * 2}+0")   # step aside so the click reaches the item
-            win.update()
-            pyautogui.click(round(pos[0]), round(pos[1]))
-            self.after(100, draw)
+
+            def send():
+                mouse_click(round(pos[0]), round(pos[1]))
+                self.after(150, back)
+
+            def back():
+                nonlocal busy
+                if self.popup is win:
+                    draw()
+                    win.update_idletasks()
+                    busy = False
+
+            self.after(80, send)
 
         def nudge(dx, dy):
             nonlocal selected
@@ -144,8 +171,7 @@ class Sidebar(tk.Tk):
 
         def click(btn, times=1):
             self.close()
-            self.after(150, lambda: pyautogui.click(round(pos[0]), round(pos[1]), clicks=times,
-                                                    interval=0.05, button=btn))
+            self.after(150, lambda: mouse_click(round(pos[0]), round(pos[1]), btn, times))
 
         mid, far = size // 2, size - 50
         for text, cmd, px, py in [
